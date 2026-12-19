@@ -37,8 +37,8 @@ import javax.swing.table.TableRowSorter;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Daily or weekly appointment view with booking, rescheduling, and
- * cancellation.
+ * Daily or weekly appointment view with booking, rescheduling, cancellation,
+ * and undo.
  */
 public final class AppointmentsPanel extends JPanel {
     private static final Color ACCENT = new Color(28, 157, 136);
@@ -244,14 +244,17 @@ public final class AppointmentsPanel extends JPanel {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 9));
         panel.setBackground(WHITE);
         panel.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, LINE));
+        JButton undo = actionButton("Undo last change", true);
         JButton move = actionButton("Reschedule selected", false);
         JButton cancel = actionButton("Cancel selected", false);
+        undo.addActionListener(e -> Theme.safely(this, this::undo));
         move.addActionListener(e -> Theme.safely(this, this::reschedule));
         cancel.addActionListener(e -> Theme.safely(this, this::cancel));
-        JLabel hint = new JLabel("Select an appointment row to reschedule or cancel it.");
+        JLabel hint = new JLabel("Undo reverses the latest successful appointment change.");
         hint.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         hint.setForeground(MUTED);
         panel.add(hint);
+        panel.add(undo);
         panel.add(move);
         panel.add(cancel);
         return panel;
@@ -376,6 +379,15 @@ public final class AppointmentsPanel extends JPanel {
             return;
         Theme.showResult(this, clinic.cancel(selected.getId()), "Appointment cancelled.");
         refresh();
+    }
+
+    private void undo() {
+        if (!Theme.confirm(this, "Undo the most recent appointment change?"))
+            return;
+        hospital.model.Result<Void> result = clinic.undo();
+        Theme.showResult(this, result, "The last appointment change was undone.");
+        if (result.isOk())
+            refresh();
     }
 
     private LocalDate selectedDate() {
