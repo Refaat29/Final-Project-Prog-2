@@ -75,7 +75,7 @@ public final class ClinicProxy implements ClinicService {
     }
 
     @Override public Result<Void> setQueueOrder(QueueOrder order) {
-        if (!allowed(Action.MANAGE_USERS)) return denied("change the queue order");
+        if (!allowed(Action.CALL_PATIENTS)) return denied("change the queue order");
         return real.setQueueOrder(order);
     }
 

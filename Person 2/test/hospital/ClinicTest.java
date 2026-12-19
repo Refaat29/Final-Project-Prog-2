@@ -55,8 +55,15 @@ public final class ClinicTest {
         check(clinic.checkIn(first.getId(), false).isOk(), "booked patient can check in");
         check(clinic.checkIn(second.getId(), true).isOk(), "priority patient can check in");
         check(clinic.queue(doctor.getId()).get(0).getId().equals(second.getId()), "priority strategy moves priority patient first");
-        check(clinic.setQueueOrder(new ArrivalOrder()).isOk(), "arrival strategy can be selected");
+        ClinicService queueProxy = new ClinicProxy(clinic,
+                new User("queue-user", "hash", "Queue User", Role.RECEPTIONIST, null));
+        check(queueProxy.setQueueOrder(new ArrivalOrder()).isOk(),
+                "receptionist can select arrival-time ordering");
         check(clinic.queue(doctor.getId()).get(0).getId().equals(first.getId()), "arrival strategy uses check-in time");
+        check(queueProxy.setQueueOrder(new PriorityFirstOrder()).isOk(),
+                "receptionist can switch back to priority-first ordering");
+        check(clinic.queue(doctor.getId()).get(0).getId().equals(second.getId()),
+                "priority-first order works after switching back");
         check(clinic.callNext(doctor.getId()).isOk(), "next waiting patient can be called");
         check(!clinic.callNext("unknown-doctor").isOk(), "empty queue returns a clear failure");
 
@@ -79,6 +86,8 @@ public final class ClinicTest {
         Appointment deniedCandidate = clinic.book(patient.getId(), doctor.getId(), slot.plusDays(4)).value();
         ClinicService proxy = new ClinicProxy(clinic, null);
         check(!proxy.cancel(deniedCandidate.getId()).isOk(), "proxy refuses unauthenticated changes");
+        check(!proxy.setQueueOrder(new ArrivalOrder()).isOk(),
+                "proxy refuses unauthenticated queue-order changes");
         check(!proxy.undo().isOk(), "proxy refuses unauthenticated undo");
         check(deniedCandidate.getStatus() == AppointmentStatus.BOOKED, "refused proxy call does not change data");
 

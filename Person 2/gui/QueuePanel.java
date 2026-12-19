@@ -1,6 +1,9 @@
 package hospital.service.gui;
 
 import hospital.service.ClinicService;
+import hospital.service.ArrivalOrder;
+import hospital.service.PriorityFirstOrder;
+import hospital.service.QueueOrder;
 import hospital.model.Appointment;
 import hospital.model.Doctor;
 import hospital.model.EventBus;
@@ -42,6 +45,10 @@ public final class QueuePanel extends JPanel {
     private static final Color PALE_GREEN = new Color(221, 242, 232);
     private final ClinicService clinic;
     private final JComboBox<DoctorChoice> doctors = new JComboBox<>();
+    private final JComboBox<String> queueOrder = new JComboBox<>(new String[] {
+            "Priority first", "Arrival time" });
+    private String activeQueueOrder = "Priority first";
+    private boolean updatingQueueOrder;
     private final JCheckBox priority = new JCheckBox("Mark selected patient as priority");
     private final JTextField search = new JTextField(18);
     private final JLabel waiting = new JLabel("0");
@@ -88,6 +95,7 @@ public final class QueuePanel extends JPanel {
         for (Doctor doctor : clinic.activeDoctors())
             doctors.addItem(new DoctorChoice(doctor.getId(), doctor.getName()));
         doctors.addActionListener(e -> refresh());
+        queueOrder.addActionListener(e -> Theme.safely(this, this::changeQueueOrder));
         events.subscribe(event -> SwingUtilities.invokeLater(this::refresh));
         refresh();
     }
@@ -104,7 +112,7 @@ public final class QueuePanel extends JPanel {
         title.setAlignmentX(LEFT_ALIGNMENT);
         title.setFont(new Font("Segoe UI", Font.BOLD, 23));
         title.setForeground(TEXT);
-        JLabel subtitle = new JLabel("Checked-in patients are ordered by priority and arrival.");
+        JLabel subtitle = new JLabel("Choose whether priority or arrival time determines the next patient.");
         subtitle.setAlignmentX(LEFT_ALIGNMENT);
         subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         subtitle.setForeground(MUTED);
@@ -138,6 +146,14 @@ public final class QueuePanel extends JPanel {
         doctorLabel.setForeground(MUTED);
         panel.add(doctorLabel);
         panel.add(doctors);
+        JLabel orderLabel = new JLabel("Queue order");
+        orderLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        orderLabel.setForeground(MUTED);
+        queueOrder.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        queueOrder.setPreferredSize(new Dimension(150, 30));
+        queueOrder.setToolTipText("Choose priority-first or arrival-time ordering.");
+        panel.add(orderLabel);
+        panel.add(queueOrder);
         panel.add(metricCard("Waiting", waiting));
         panel.add(metricCard("Priority", priorityWaiting));
         panel.add(metricCard("Average wait", averageWait));
@@ -159,6 +175,22 @@ public final class QueuePanel extends JPanel {
         card.add(value, BorderLayout.CENTER);
         card.setPreferredSize(new Dimension(132, 48));
         return card;
+    }
+
+    private void changeQueueOrder() {
+        if (updatingQueueOrder) return;
+        String selected = (String) queueOrder.getSelectedItem();
+        QueueOrder order = "Arrival time".equals(selected)
+                ? new ArrivalOrder() : new PriorityFirstOrder();
+        Result<Void> result = clinic.setQueueOrder(order);
+        Theme.showResult(this, result, "Queue order changed to " + order.name() + ".");
+        if (result.isOk()) {
+            activeQueueOrder = selected;
+        } else {
+            updatingQueueOrder = true;
+            queueOrder.setSelectedItem(activeQueueOrder);
+            updatingQueueOrder = false;
+        }
     }
 
     private JPanel buildActions() {
