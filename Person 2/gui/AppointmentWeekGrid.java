@@ -24,7 +24,6 @@ import javax.swing.BorderFactory;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.border.EmptyBorder;
 
-/** Time-slot rows and day columns. Empty available cells are marked FREE. */
 final class AppointmentWeekGrid extends JPanel {
     private static final Color WHITE = new Color(255, 255, 251);
     private static final Color TEXT = new Color(43, 56, 49);

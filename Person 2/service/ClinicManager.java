@@ -17,7 +17,6 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 
-/** Appointment and queue rules. All checks and writes share the HospitalData lock. */
 public final class ClinicManager implements ClinicService {
     private final HospitalData data;
     private final EventBus events;

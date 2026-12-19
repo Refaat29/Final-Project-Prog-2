@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Public API used by appointment and queue screens. */
 public interface ClinicService {
     Result<Appointment> book(String patientId, String doctorId, LocalDateTime start);
     Result<Appointment> bookInDepartment(String patientId, String department, LocalDateTime start);
@@ -21,7 +20,6 @@ public interface ClinicService {
     List<Appointment> queue(String doctorId);
     Result<Appointment> callNext(String doctorId);
     Result<Void> markNoShow(String appointmentId);
-    /** Returns a result so an unauthorized strategy change can be reported safely. */
     Result<Void> setQueueOrder(QueueOrder order);
     List<Patient> activePatients();
     List<Doctor> activeDoctors();

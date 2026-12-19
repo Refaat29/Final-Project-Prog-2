@@ -3,7 +3,6 @@ package hospital.service;
 import hospital.model.Appointment;
 import java.util.Comparator;
 
-/** Puts priority patients first, then compares their queue tokens. */
 public final class PriorityFirstOrder implements QueueOrder {
     @Override public String name() { return "Priority first"; }
 

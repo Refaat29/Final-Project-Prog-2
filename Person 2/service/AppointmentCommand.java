@@ -5,12 +5,10 @@ import hospital.model.AppointmentStatus;
 import hospital.model.Result;
 import java.time.LocalDateTime;
 
-/** A change to an appointment that can also be undone. */
 public interface AppointmentCommand<T> {
     Result<T> execute();
     Result<Void> undo();
 
-    /** Creates a booking for one doctor or for the first available doctor in a department. */
     final class Book implements AppointmentCommand<Appointment> {
         private final ClinicManager manager;
         private final String patientId;
@@ -52,7 +50,6 @@ public interface AppointmentCommand<T> {
         }
     }
 
-    /** Cancels an appointment and remembers the status that must be restored. */
     final class Cancel implements AppointmentCommand<Void> {
         private final ClinicManager manager;
         private final String appointmentId;
@@ -79,7 +76,6 @@ public interface AppointmentCommand<T> {
         }
     }
 
-    /** Reschedules an appointment and remembers its previous start time. */
     final class Reschedule implements AppointmentCommand<Void> {
         private final ClinicManager manager;
         private final String appointmentId;

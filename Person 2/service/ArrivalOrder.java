@@ -4,7 +4,6 @@ import hospital.model.Appointment;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 
-/** Serves checked-in patients in the order they arrived. */
 public final class ArrivalOrder implements QueueOrder {
     @Override public String name() { return "Arrival time"; }
 

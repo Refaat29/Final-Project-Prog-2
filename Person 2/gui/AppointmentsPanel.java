@@ -36,10 +36,6 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableRowSorter;
 import javax.swing.border.EmptyBorder;
 
-/**
- * Daily or weekly appointment view with booking, rescheduling, cancellation,
- * and undo.
- */
 public final class AppointmentsPanel extends JPanel {
     private static final Color ACCENT = new Color(28, 157, 136);
     private static final Color BACKGROUND = new Color(244, 247, 241);

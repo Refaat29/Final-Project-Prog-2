@@ -11,7 +11,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Permission-checking wrapper. The screen receives this in place of ClinicManager. */
 public final class ClinicProxy implements ClinicService {
     private final ClinicService real;
     private final User user;

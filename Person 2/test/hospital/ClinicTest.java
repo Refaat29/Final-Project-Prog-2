@@ -17,7 +17,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
-/** Plain-main checks for Person 2's booking and queue rules. */
 public final class ClinicTest {
     private static int passed;
 

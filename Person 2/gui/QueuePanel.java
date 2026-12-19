@@ -34,7 +34,6 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.TableRowSorter;
 import javax.swing.border.EmptyBorder;
 
-/** Queue display, check-in, call-next, and no-show controls. */
 public final class QueuePanel extends JPanel {
     private static final Color ACCENT = new Color(28, 157, 136);
     private static final Color BACKGROUND = new Color(244, 247, 241);
@@ -309,14 +308,12 @@ public final class QueuePanel extends JPanel {
         java.util.List<Appointment> waitingQueue = clinic.queue(doctorId);
         java.util.List<Appointment> rows = new java.util.ArrayList<>();
 
-        // Put checked-in patients first, using the selected queue strategy.
         for (Appointment waitingAppointment : waitingQueue) {
             boolean scheduledToday = schedule.stream()
                     .anyMatch(appointment -> appointment.getId().equals(waitingAppointment.getId()));
             if (scheduledToday) rows.add(waitingAppointment);
         }
 
-        // Keep other appointments visible after the waiting queue, in schedule order.
         for (Appointment appointment : schedule) {
             boolean alreadyAdded = rows.stream()
                     .anyMatch(waitingAppointment -> waitingAppointment.getId().equals(appointment.getId()));
