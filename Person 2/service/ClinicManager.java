@@ -105,11 +105,11 @@ public final class ClinicManager implements ClinicService {
             Doctor doctor = activeDoctor(doctorId);
             if (doctor == null || day == null || doctor.getSlotMinutes() < 1) return List.of();
             List<LocalDateTime> free = new ArrayList<>();
-            LocalTime time = doctor.getStartTime();
-            while (!time.plusMinutes(doctor.getSlotMinutes()).isAfter(doctor.getEndTime())) {
-                LocalDateTime start = LocalDateTime.of(day, time);
+            LocalDateTime start = LocalDateTime.of(day, doctor.getStartTime());
+            LocalDateTime closing = LocalDateTime.of(day, doctor.getEndTime());
+            while (!start.plusMinutes(doctor.getSlotMinutes()).isAfter(closing)) {
                 if (start.isAfter(LocalDateTime.now()) && !hasOverlap(doctor, start, null)) free.add(start);
-                time = time.plusMinutes(doctor.getSlotMinutes());
+                start = start.plusMinutes(doctor.getSlotMinutes());
             }
             return free;
         }

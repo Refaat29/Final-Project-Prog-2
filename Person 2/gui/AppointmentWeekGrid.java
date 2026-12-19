@@ -4,6 +4,8 @@ import hospital.service.ClinicService;
 import hospital.model.Appointment;
 import hospital.ui.ListTableModel;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Font;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,9 +19,17 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.BorderFactory;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.border.EmptyBorder;
 
 /** Time-slot rows and day columns. Empty available cells are marked FREE. */
 final class AppointmentWeekGrid extends JPanel {
+    private static final Color WHITE = new Color(255, 255, 251);
+    private static final Color TEXT = new Color(43, 56, 49);
+    private static final Color MUTED = new Color(105, 124, 113);
+    private static final Color LINE = new Color(218, 230, 220);
+    private static final Color PALE_GREEN = new Color(221, 242, 232);
     private final ClinicService clinic;
     private final JTable table = new JTable();
     private final JLabel hint = new JLabel("Select a doctor to show available slots.");
@@ -27,8 +37,26 @@ final class AppointmentWeekGrid extends JPanel {
     AppointmentWeekGrid(ClinicService clinic) {
         this.clinic = clinic;
         setLayout(new BorderLayout(4, 4));
+        setBackground(WHITE);
+        setBorder(new EmptyBorder(10, 12, 10, 12));
+        table.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        table.setRowHeight(31);
+        table.setShowVerticalLines(false);
+        table.setGridColor(LINE);
+        table.setFillsViewportHeight(true);
+        table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 11));
+        table.getTableHeader().setBackground(new Color(248, 248, 242));
+        table.getTableHeader().setForeground(MUTED);
+        table.getTableHeader().setPreferredSize(new java.awt.Dimension(1, 34));
+        table.setDefaultRenderer(Object.class, new SlotRenderer());
         add(hint, BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        hint.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        hint.setForeground(MUTED);
+        hint.setBorder(new EmptyBorder(0, 0, 8, 0));
+        JScrollPane scroll = new JScrollPane(table);
+        scroll.setBorder(BorderFactory.createLineBorder(LINE));
+        scroll.getViewport().setBackground(WHITE);
+        add(scroll, BorderLayout.CENTER);
     }
 
     void refresh(LocalDate firstDay, int dayCount, String doctorId) {
@@ -83,5 +111,26 @@ final class AppointmentWeekGrid extends JPanel {
     }
 
     private record GridRow(Object[] cells) {
+    }
+
+    private static final class SlotRenderer extends DefaultTableCellRenderer {
+        @Override
+        public java.awt.Component getTableCellRendererComponent(JTable table, Object value,
+                boolean selected, boolean focus, int row, int column) {
+            super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+            setOpaque(true);
+            String text = String.valueOf(value);
+            setHorizontalAlignment(CENTER);
+            if ("FREE".equals(text)) {
+                setBackground(PALE_GREEN);
+                setForeground(new Color(27, 105, 83));
+                setFont(getFont().deriveFont(Font.BOLD));
+            } else {
+                setBackground(WHITE);
+                setForeground(TEXT);
+                setFont(getFont().deriveFont(Font.PLAIN));
+            }
+            return this;
+        }
     }
 }
