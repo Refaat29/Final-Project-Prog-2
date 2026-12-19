@@ -20,16 +20,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-/** Patient directory: search, filter, sort, add, edit, activate, patient file. */
+/** Patient directory: search, filter (active, date of birth range), sort, add, edit, patient file. */
 public class PatientsPanel extends JPanel {
 
     private final RecordsService records;
-    private final JTextField search = new JTextField(20);
+    private final JTextField search = new JTextField(14);
+    private final JTextField bornFrom = new JTextField(8);
+    private final JTextField bornTo = new JTextField(8);
     private final JCheckBox activeOnly = new JCheckBox("Active only", true);
     private final ListTableModel<Patient> model = new ListTableModel<>(
             new String[]{"ID", "Name", "Phone", "Address", "Date of birth", "Emergency contact", "Active"},
             p -> new Object[]{p.getId(), p.getName(), p.getPhone(), p.getAddress(),
                     p.getDateOfBirth(), p.getEmergencyContact(), p.isActive() ? "Yes" : "No"});
+    private final TableRowSorter<ListTableModel<Patient>> sorter = new TableRowSorter<>(model);
     private final JTable table = new JTable(model);
 
     public PatientsPanel(RecordsService records) {
@@ -37,7 +40,7 @@ public class PatientsPanel extends JPanel {
         setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
         setBorder(BorderFactory.createEmptyBorder(Theme.GAP, Theme.GAP, Theme.GAP, Theme.GAP));
 
-        table.setRowSorter(new TableRowSorter<>(model));
+        table.setRowSorter(sorter);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
         JButton add = Theme.primaryButton("Add patient");
@@ -53,15 +56,17 @@ public class PatientsPanel extends JPanel {
         toggle.addActionListener(e -> Theme.safely(this, this::toggleActive));
         file.addActionListener(e -> Theme.safely(this, this::showFile));
         activeOnly.addActionListener(e -> refresh());
-        search.getDocument().addDocumentListener(new DocumentListener() {
-            public void insertUpdate(DocumentEvent e) { refresh(); }
-            public void removeUpdate(DocumentEvent e) { refresh(); }
-            public void changedUpdate(DocumentEvent e) { refresh(); }
-        });
+        search.getDocument().addDocumentListener(onChange(this::refresh));
+        bornFrom.getDocument().addDocumentListener(onChange(this::applyDateFilter));
+        bornTo.getDocument().addDocumentListener(onChange(this::applyDateFilter));
 
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, Theme.GAP, Theme.GAP));
         top.add(new JLabel("Search (ID, name, phone):"));
         top.add(search);
+        top.add(new JLabel("Born from (yyyy-MM-dd):"));
+        top.add(bornFrom);
+        top.add(new JLabel("to:"));
+        top.add(bornTo);
         top.add(activeOnly);
         top.add(add);
         top.add(edit);
@@ -73,8 +78,43 @@ public class PatientsPanel extends JPanel {
         refresh();
     }
 
+    private static DocumentListener onChange(Runnable action) {
+        return new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { action.run(); }
+            public void removeUpdate(DocumentEvent e) { action.run(); }
+            public void changedUpdate(DocumentEvent e) { action.run(); }
+        };
+    }
+
     public void refresh() {
         model.setRows(records.searchPatients(search.getText(), activeOnly.isSelected()));
+    }
+
+    /** Blank or invalid text means "no limit on this side". */
+    private static LocalDate parseDate(String text) {
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    private void applyDateFilter() {
+        final LocalDate from = parseDate(bornFrom.getText());
+        final LocalDate to = parseDate(bornTo.getText());
+        if (from == null && to == null) {
+            sorter.setRowFilter(null);
+            return;
+        }
+        sorter.setRowFilter(new RowFilter<ListTableModel<Patient>, Integer>() {
+            @Override
+            public boolean include(Entry<? extends ListTableModel<Patient>, ? extends Integer> entry) {
+                Object value = entry.getValue(4);   // column 4 = date of birth
+                if (!(value instanceof LocalDate)) return false;
+                LocalDate d = (LocalDate) value;
+                return (from == null || !d.isBefore(from)) && (to == null || !d.isAfter(to));
+            }
+        });
     }
 
     private Patient selected() {

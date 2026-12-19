@@ -6,7 +6,6 @@ import hospital.records.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.List;
 
 public class RecordsTest {
 
@@ -19,11 +18,12 @@ public class RecordsTest {
     }
 
     public static void main(String[] args) throws Exception {
-        // Liskov: the same checks run on the real service and on the proxy.
+        // Liskov: the same checks run on the real service and on the proxy, for both services.
         recordsChecks(new RecordsManager(new HospitalData(), new EventBus()), "manager: ");
         User admin = new User("admin", "x", "Admin", Role.ADMIN, null);
         recordsChecks(new RecordsProxy(new RecordsManager(new HospitalData(), new EventBus()), admin), "proxy: ");
-        consultationChecks();
+        consultationChecks(false, "manager: ");
+        consultationChecks(true, "proxy: ");
         permissionChecks();
         System.out.println("RecordsTest: all " + passed + " checks passed");
     }
@@ -99,9 +99,9 @@ public class RecordsTest {
                 t + "update doctor");
     }
 
-    static void consultationChecks() {
+    /** Same checks for the manager (viaProxy = false) and for the proxy with the owning doctor (true). */
+    static void consultationChecks(boolean viaProxy, String t) {
         HospitalData d = new HospitalData();
-        ConsultationService cs = new ConsultationManager(d, new EventBus());
         Patient p = new Patient(d.nextId("P"), "Ali", "01012345678", "Alex", LocalDate.of(2000, 1, 1), "");
         Doctor doc = new Doctor(d.nextId("D"), "Dr Sara", "Cardiology", "Heart",
                 LocalTime.of(9, 0), LocalTime.of(17, 0), 30, 300);
@@ -115,31 +115,35 @@ public class RecordsTest {
         d.appointments.add(booked);
         d.appointments.add(going);
 
-        check(cs.inProgressOf(doc.getId()) == going, "inProgressOf finds the appointment being seen");
-        check(!cs.complete(booked.getId(), "cough", "", "flu", "", "").isOk(), "cannot complete a BOOKED appointment");
-        check(!cs.complete("A0", "cough", "", "flu", "", "").isOk(), "unknown appointment refused");
-        check(!cs.complete(going.getId(), "", "", "flu", "", "").isOk(), "missing symptoms refused");
-        check(!cs.complete(going.getId(), "cough", "", " ", "", "").isOk(), "missing diagnosis refused");
-        check(going.getStatus() == AppointmentStatus.IN_PROGRESS, "failed completion leaves the appointment unchanged");
-        check(d.consultations.isEmpty(), "failed completion creates no consultation");
+        ConsultationService manager = new ConsultationManager(d, new EventBus());
+        User doctorUser = new User("doc", "x", "Dr Sara", Role.DOCTOR, doc.getId());
+        ConsultationService cs = viaProxy ? new ConsultationProxy(manager, doctorUser) : manager;
+
+        check(cs.inProgressOf(doc.getId()) == going, t + "inProgressOf finds the appointment being seen");
+        check(!cs.complete(booked.getId(), "cough", "", "flu", "", "").isOk(), t + "cannot complete a BOOKED appointment");
+        check(!cs.complete("A0", "cough", "", "flu", "", "").isOk(), t + "unknown appointment refused");
+        check(!cs.complete(going.getId(), "", "", "flu", "", "").isOk(), t + "missing symptoms refused");
+        check(!cs.complete(going.getId(), "cough", "", " ", "", "").isOk(), t + "missing diagnosis refused");
+        check(going.getStatus() == AppointmentStatus.IN_PROGRESS, t + "failed completion leaves the appointment unchanged");
+        check(d.consultations.isEmpty(), t + "failed completion creates no consultation");
 
         Result<Consultation> c = cs.complete(going.getId(), "cough", "BP 120/80", "flu", "", "");
-        check(c.isOk(), "normal completion");
-        check(going.getStatus() == AppointmentStatus.COMPLETED, "appointment becomes COMPLETED");
-        check(!cs.complete(going.getId(), "cough", "", "flu", "", "").isOk(), "cannot complete twice");
-        check(cs.inProgressOf(doc.getId()) == null, "nothing in progress afterwards");
-        check(cs.history(p.getId()).size() == 1, "history lists the visit");
+        check(c.isOk(), t + "normal completion");
+        check(going.getStatus() == AppointmentStatus.COMPLETED, t + "appointment becomes COMPLETED");
+        check(!cs.complete(going.getId(), "cough", "", "flu", "", "").isOk(), t + "cannot complete twice");
+        check(cs.inProgressOf(doc.getId()) == null, t + "nothing in progress afterwards");
+        check(cs.history(p.getId()).size() == 1, t + "history lists the visit");
 
         String cid = c.value().getId();
-        check(!cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 0).isOk(), "boundary: quantity 0 refused");
-        check(!cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 101).isOk(), "boundary: quantity 101 refused");
-        check(!cs.prescribe(cid, med.getId(), "", "3x daily", "5 days", "", 5).isOk(), "missing dosage refused");
-        check(!cs.prescribe(cid, med.getId(), "500 mg", "", "5 days", "", 5).isOk(), "missing frequency refused");
-        check(!cs.prescribe(cid, "M0", "500 mg", "3x daily", "5 days", "", 5).isOk(), "unknown medication refused");
-        check(!cs.prescribe("C0", med.getId(), "500 mg", "3x daily", "5 days", "", 5).isOk(), "unknown consultation refused");
-        check(cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 1).isOk(), "boundary: quantity 1 accepted");
-        check(cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 100).isOk(), "boundary: quantity 100 accepted");
-        check(cs.prescriptionsOf(p.getId()).size() == 2, "both prescriptions stored, failed ones are not");
+        check(!cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 0).isOk(), t + "boundary: quantity 0 refused");
+        check(!cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 101).isOk(), t + "boundary: quantity 101 refused");
+        check(!cs.prescribe(cid, med.getId(), "", "3x daily", "5 days", "", 5).isOk(), t + "missing dosage refused");
+        check(!cs.prescribe(cid, med.getId(), "500 mg", "", "5 days", "", 5).isOk(), t + "missing frequency refused");
+        check(!cs.prescribe(cid, "M0", "500 mg", "3x daily", "5 days", "", 5).isOk(), t + "unknown medication refused");
+        check(!cs.prescribe("C0", med.getId(), "500 mg", "3x daily", "5 days", "", 5).isOk(), t + "unknown consultation refused");
+        check(cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 1).isOk(), t + "boundary: quantity 1 accepted");
+        check(cs.prescribe(cid, med.getId(), "500 mg", "3x daily", "5 days", "", 100).isOk(), t + "boundary: quantity 100 accepted");
+        check(cs.prescriptionsOf(p.getId()).size() == 2, t + "both prescriptions stored, failed ones are not");
     }
 
     static void permissionChecks() {
@@ -151,27 +155,44 @@ public class RecordsTest {
         Patient p = new Patient(d.nextId("P"), "Ali", "01012345678", "Alex", LocalDate.of(2000, 1, 1), "");
         Doctor doc = new Doctor(d.nextId("D"), "Dr Sara", "Cardiology", "Heart",
                 LocalTime.of(9, 0), LocalTime.of(17, 0), 30, 300);
+        Medication med = new Medication(d.nextId("M"), "Paracetamol", 100, 10, 15);
         Appointment going = new Appointment(d.nextId("A"), p.getId(), doc.getId(), LocalDateTime.of(2030, 1, 5, 10, 0));
         going.setStatus(AppointmentStatus.IN_PROGRESS);
         d.patients.add(p);
         d.doctors.add(doc);
+        d.medications.add(med);
         d.appointments.add(going);
 
         User reception = new User("rec", "x", "Reception", Role.RECEPTIONIST, null);
         User doctor = new User("doc", "x", "Dr Sara", Role.DOCTOR, doc.getId());
+        User otherDoctor = new User("doc2", "x", "Dr Omar", Role.DOCTOR, "D9999");
         User pharmacist = new User("ph", "x", "Pharmacist", Role.PHARMACIST, null);
         User inactive = new User("old", "x", "Old admin", Role.ADMIN, null);
         inactive.setActive(false);
 
+        // receptionist: not allowed to consult at all
         ConsultationService recCons = new ConsultationProxy(consult, reception);
         check(!recCons.complete(going.getId(), "cough", "", "flu", "", "").isOk(),
                 "receptionist cannot complete a consultation (unauthorized)");
         check(going.getStatus() == AppointmentStatus.IN_PROGRESS, "refused call changed nothing");
         check(!recCons.prescribe("C1001", "M1", "a", "b", "", "", 1).isOk(), "receptionist cannot prescribe");
 
-        ConsultationService docCons = new ConsultationProxy(consult, doctor);
-        check(docCons.complete(going.getId(), "cough", "", "flu", "", "").isOk(), "doctor can complete a consultation");
+        // another doctor: has the role, but it is not his appointment
+        ConsultationService otherCons = new ConsultationProxy(consult, otherDoctor);
+        check(!otherCons.complete(going.getId(), "cough", "", "flu", "", "").isOk(),
+                "a doctor cannot complete another doctor's appointment");
+        check(going.getStatus() == AppointmentStatus.IN_PROGRESS, "refused ownership check changed nothing");
 
+        // the owning doctor
+        ConsultationService docCons = new ConsultationProxy(consult, doctor);
+        Result<Consultation> c = docCons.complete(going.getId(), "cough", "", "flu", "", "");
+        check(c.isOk(), "doctor can complete his own consultation");
+        check(!otherCons.prescribe(c.value().getId(), med.getId(), "500 mg", "3x daily", "", "", 1).isOk(),
+                "a doctor cannot prescribe on another doctor's consultation");
+        check(docCons.prescribe(c.value().getId(), med.getId(), "500 mg", "3x daily", "", "", 1).isOk(),
+                "doctor can prescribe on his own consultation");
+
+        // records
         RecordsService recRecords = new RecordsProxy(records, reception);
         check(recRecords.addPatient("Sara", "01512345678", "", LocalDate.of(1990, 5, 5), "").isOk(),
                 "receptionist can register patients");

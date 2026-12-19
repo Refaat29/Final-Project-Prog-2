@@ -19,9 +19,15 @@ public interface ConsultationService {
 
     List<Medication> medications();
 
-    /** Added: the appointment this doctor is seeing right now, or null. */
+    /** the appointment this doctor is seeing right now, or null. */
     Appointment inProgressOf(String doctorId);
 
-    /** Added: patient summary for the consultation screen, or null. */
+    /** patient summary for the consultation screen, or null. */
     Patient patient(String id);
+
+    /** one appointment or null (the proxy uses it to check the doctor owns it). */
+    Appointment appointment(String id);
+
+    /** one consultation or null (the proxy uses it to check the doctor owns it). */
+    Consultation consultation(String id);
 }

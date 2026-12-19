@@ -106,4 +106,13 @@ public class ConsultationManager implements ConsultationService {
     public Patient patient(String id) {
         synchronized (data) { return data.findPatient(id); }
     }
+        @Override
+    public Appointment appointment(String id) {
+        synchronized (data) { return data.findAppointment(id); }
+    }
+
+    @Override
+    public Consultation consultation(String id) {
+        synchronized (data) { return data.findConsultation(id); }
+    }
 }
