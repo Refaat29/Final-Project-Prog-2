@@ -11,6 +11,8 @@ import hospital.model.Doctor;
 import hospital.model.EventBus;
 import hospital.model.HospitalData;
 import hospital.model.Patient;
+import hospital.model.Role;
+import hospital.model.User;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -58,10 +60,33 @@ public final class ClinicTest {
         check(clinic.callNext(doctor.getId()).isOk(), "next waiting patient can be called");
         check(!clinic.callNext("unknown-doctor").isOk(), "empty queue returns a clear failure");
 
+        Appointment undoBooking = clinic.book(patient.getId(), doctor.getId(), slot.plusDays(10)).value();
+        check(clinic.undo().isOk(), "undo booking succeeds");
+        check(data.findAppointment(undoBooking.getId()) == null, "undo booking removes the appointment");
+        Appointment undoCancellation = clinic.book(patient.getId(), doctor.getId(), slot.plusDays(11)).value();
+        check(clinic.cancel(undoCancellation.getId()).isOk(), "appointment cancels before undo");
+        check(clinic.undo().isOk() && undoCancellation.getStatus() == AppointmentStatus.BOOKED,
+                "undo cancellation restores the old status");
+        Appointment undoMove = clinic.book(patient.getId(), doctor.getId(), slot.plusDays(12)).value();
+        LocalDateTime oldStart = undoMove.getStart();
+        check(clinic.reschedule(undoMove.getId(), oldStart.plusHours(1)).isOk(), "appointment reschedules before undo");
+        check(clinic.undo().isOk() && undoMove.getStart().equals(oldStart), "undo reschedule restores the old time");
+        Appointment checkedInBooking = clinic.book(patient.getId(), doctor.getId(), slot.plusDays(13)).value();
+        check(clinic.checkIn(checkedInBooking.getId(), false).isOk(), "booking checks in before guarded undo");
+        check(!clinic.undo().isOk() && checkedInBooking.getStatus() == AppointmentStatus.CHECKED_IN,
+                "undo refuses to remove a booking that was checked in");
+
         Appointment deniedCandidate = clinic.book(patient.getId(), doctor.getId(), slot.plusDays(4)).value();
         ClinicService proxy = new ClinicProxy(clinic, null);
         check(!proxy.cancel(deniedCandidate.getId()).isOk(), "proxy refuses unauthenticated changes");
+        check(!proxy.undo().isOk(), "proxy refuses unauthenticated undo");
         check(deniedCandidate.getStatus() == AppointmentStatus.BOOKED, "refused proxy call does not change data");
+
+        User administrator = new User("admin", "hash", "Admin", Role.ADMIN, null);
+        ClinicService allowedProxy = new ClinicProxy(clinic, administrator);
+        Appointment proxyBooking = allowedProxy.book(patient.getId(), doctor.getId(), slot.plusDays(20)).value();
+        check(allowedProxy.undo().isOk() && data.findAppointment(proxyBooking.getId()) == null,
+                "appointment manager can undo through the proxy");
 
         System.out.println("Clinic checks passed: " + passed);
     }

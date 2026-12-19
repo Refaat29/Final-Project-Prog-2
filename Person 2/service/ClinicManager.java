@@ -11,14 +11,17 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 
 /** Appointment and queue rules. All checks and writes share the HospitalData lock. */
 public final class ClinicManager implements ClinicService {
     private final HospitalData data;
     private final EventBus events;
+    private final Deque<AppointmentCommand<?>> history = new ArrayDeque<>();
     private QueueOrder queueOrder = new PriorityFirstOrder();
 
     public ClinicManager(HospitalData data, EventBus events) {
@@ -28,29 +31,59 @@ public final class ClinicManager implements ClinicService {
     }
 
     @Override public Result<Appointment> book(String patientId, String doctorId, LocalDateTime start) {
-        Result<Appointment> result;
-        synchronized (data) { result = bookLocked(patientId, doctorId, start); }
-        if (result.isOk()) events.publish("APPOINTMENT", "Booked " + result.value().getId());
-        return result;
+        return execute(new AppointmentCommand.Book(this, patientId, doctorId, start));
     }
 
     @Override public Result<Appointment> bookInDepartment(String patientId, String department, LocalDateTime start) {
+        return execute(AppointmentCommand.Book.inDepartment(this, patientId, department, start));
+    }
+
+    @Override public Result<Void> reschedule(String appointmentId, LocalDateTime newStart) {
+        return execute(new AppointmentCommand.Reschedule(this, appointmentId, newStart));
+    }
+
+    @Override public Result<Void> cancel(String appointmentId) {
+        return execute(new AppointmentCommand.Cancel(this, appointmentId));
+    }
+
+    @Override public Result<Void> undo() {
+        synchronized (history) {
+            if (history.isEmpty()) return Result.fail("There is no appointment change to undo.");
+            AppointmentCommand<?> command = history.pop();
+            return command.undo();
+        }
+    }
+
+    private <T> Result<T> execute(AppointmentCommand<T> command) {
+        Result<T> result = command.execute();
+        if (result.isOk()) {
+            synchronized (history) { history.push(command); }
+        }
+        return result;
+    }
+
+    Result<Appointment> bookNow(String patientId, String doctorId, String department,
+            LocalDateTime start, boolean byDepartment) {
         Result<Appointment> result;
         synchronized (data) {
-            Patient patient = activePatient(patientId);
-            if (patient == null) return Result.fail("Choose an active patient.");
-            String wanted = clean(department);
-            if (wanted == null) return Result.fail("Choose a department.");
-            boolean foundDepartment = false;
-            result = Result.fail("No active doctor in that department is free at this time.");
-            for (Doctor doctor : data.doctors) {
-                if (doctor.isActive() && doctor.getDepartment().equalsIgnoreCase(wanted)) {
-                    foundDepartment = true;
-                    Result<Appointment> attempt = createIfFree(patient, doctor, start);
-                    if (attempt.isOk()) { result = attempt; break; }
+            if (!byDepartment) {
+                result = bookLocked(patientId, doctorId, start);
+            } else {
+                Patient patient = activePatient(patientId);
+                if (patient == null) return Result.fail("Choose an active patient.");
+                String wanted = clean(department);
+                if (wanted == null) return Result.fail("Choose a department.");
+                boolean foundDepartment = false;
+                result = Result.fail("No active doctor in that department is free at this time.");
+                for (Doctor doctor : data.doctors) {
+                    if (doctor.isActive() && doctor.getDepartment().equalsIgnoreCase(wanted)) {
+                        foundDepartment = true;
+                        Result<Appointment> attempt = createIfFree(patient, doctor, start);
+                        if (attempt.isOk()) { result = attempt; break; }
+                    }
                 }
+                if (!foundDepartment) return Result.fail("That department has no active doctors.");
             }
-            if (!foundDepartment) return Result.fail("That department has no active doctors.");
         }
         if (result.isOk()) events.publish("APPOINTMENT", "Booked " + result.value().getId());
         return result;
@@ -72,8 +105,8 @@ public final class ClinicManager implements ClinicService {
         return Result.ok(made);
     }
 
-    @Override public Result<Void> reschedule(String appointmentId, LocalDateTime newStart) {
-        Result<Void> result;
+    Result<LocalDateTime> rescheduleNow(String appointmentId, LocalDateTime newStart) {
+        LocalDateTime oldStart;
         synchronized (data) {
             Appointment appointment = data.findAppointment(appointmentId);
             if (appointment == null) return Result.fail("Appointment was not found.");
@@ -82,21 +115,68 @@ public final class ClinicManager implements ClinicService {
             if (doctor == null) return Result.fail("The appointment's doctor is inactive or missing.");
             String problem = slotProblem(doctor, newStart, appointmentId);
             if (problem != null) return Result.fail(problem);
+            oldStart = appointment.getStart();
             appointment.setStart(newStart);
-            result = Result.ok(null);
         }
         events.publish("APPOINTMENT", "Rescheduled " + appointmentId);
-        return result;
+        return Result.ok(oldStart);
     }
 
-    @Override public Result<Void> cancel(String appointmentId) {
+    Result<AppointmentStatus> cancelNow(String appointmentId) {
+        AppointmentStatus oldStatus;
         synchronized (data) {
             Appointment appointment = data.findAppointment(appointmentId);
             if (appointment == null) return Result.fail("Appointment was not found.");
             if (!appointment.getStatus().canMoveTo(AppointmentStatus.CANCELLED)) return Result.fail("This appointment cannot be cancelled in its current status.");
+            oldStatus = appointment.getStatus();
             appointment.setStatus(AppointmentStatus.CANCELLED);
         }
         events.publish("APPOINTMENT", "Cancelled " + appointmentId);
+        return Result.ok(oldStatus);
+    }
+
+    Appointment findAppointment(String appointmentId) {
+        synchronized (data) { return data.findAppointment(appointmentId); }
+    }
+
+    Result<Void> undoBooking(Appointment appointment, LocalDateTime expectedStart) {
+        synchronized (data) {
+            if (appointment == null || !data.appointments.contains(appointment))
+                return Result.fail("The booking no longer exists.");
+            if (appointment.getStatus() != AppointmentStatus.BOOKED
+                    || !appointment.getStart().equals(expectedStart))
+                return Result.fail("Cannot undo: this booking has changed since it was created.");
+            data.appointments.remove(appointment);
+        }
+        events.publish("APPOINTMENT", "Undid booking " + appointment.getId());
+        return Result.ok(null);
+    }
+
+    Result<Void> undoCancellation(Appointment appointment, AppointmentStatus oldStatus) {
+        synchronized (data) {
+            if (appointment == null || !data.appointments.contains(appointment))
+                return Result.fail("The appointment no longer exists.");
+            if (appointment.getStatus() != AppointmentStatus.CANCELLED || oldStatus == null)
+                return Result.fail("Cannot undo: the appointment status has changed.");
+            appointment.setStatus(oldStatus);
+        }
+        events.publish("APPOINTMENT", "Restored appointment " + appointment.getId());
+        return Result.ok(null);
+    }
+
+    Result<Void> undoReschedule(Appointment appointment, LocalDateTime oldStart, LocalDateTime expectedStart) {
+        synchronized (data) {
+            if (appointment == null || !data.appointments.contains(appointment))
+                return Result.fail("The appointment no longer exists.");
+            if (appointment.getStatus() != AppointmentStatus.BOOKED
+                    || !appointment.getStart().equals(expectedStart))
+                return Result.fail("Cannot undo: this appointment has changed since it was rescheduled.");
+            Doctor doctor = data.findDoctor(appointment.getDoctorId());
+            if (doctor == null || hasOverlap(doctor, oldStart, appointment.getId()))
+                return Result.fail("Cannot undo: the original time is no longer available.");
+            appointment.setStart(oldStart);
+        }
+        events.publish("APPOINTMENT", "Restored appointment time " + appointment.getId());
         return Result.ok(null);
     }
 

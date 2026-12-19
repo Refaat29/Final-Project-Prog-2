@@ -42,6 +42,11 @@ public final class ClinicProxy implements ClinicService {
         return real.cancel(appointmentId);
     }
 
+    @Override public Result<Void> undo() {
+        if (!allowed(Action.MANAGE_APPOINTMENTS)) return denied("undo appointment changes");
+        return real.undo();
+    }
+
     @Override public List<LocalDateTime> freeSlots(String doctorId, LocalDate day) {
         return canReadClinic() ? real.freeSlots(doctorId, day) : List.of();
     }

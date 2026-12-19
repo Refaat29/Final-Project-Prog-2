@@ -14,6 +14,7 @@ public interface ClinicService {
     Result<Appointment> bookInDepartment(String patientId, String department, LocalDateTime start);
     Result<Void> reschedule(String appointmentId, LocalDateTime newStart);
     Result<Void> cancel(String appointmentId);
+    Result<Void> undo();
     List<LocalDateTime> freeSlots(String doctorId, LocalDate day);
     List<Appointment> schedule(String doctorId, LocalDate from, LocalDate to);
     Result<Integer> checkIn(String appointmentId, boolean priority);
