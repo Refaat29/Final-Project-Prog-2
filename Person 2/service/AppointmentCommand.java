@@ -1,6 +1,8 @@
 package hospital.service;
 
-/** A named request that runs one appointment change through safe persistence. */
+/**
+ * A named request that runs one appointment change through safe persistence.
+ */
 public final class AppointmentCommand {
     private final HospitalService service;
     private final String description;

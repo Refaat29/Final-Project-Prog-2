@@ -44,14 +44,16 @@ final class AppointmentWeekGrid extends JPanel {
                 }
             }
         }
-        for (Appointment appointment : appointments) times.add(appointment.getStart().toLocalTime());
+        for (Appointment appointment : appointments)
+            times.add(appointment.getStart().toLocalTime());
         List<LocalTime> sortedTimes = new ArrayList<>(times);
         sortedTimes.sort(Comparator.naturalOrder());
 
         String[] columns = new String[dayCount + 1];
         columns[0] = "Time";
         DateTimeFormatter dayFormat = DateTimeFormatter.ofPattern("EEE, MMM d");
-        for (int day = 0; day < dayCount; day++) columns[day + 1] = firstDay.plusDays(day).format(dayFormat);
+        for (int day = 0; day < dayCount; day++)
+            columns[day + 1] = firstDay.plusDays(day).format(dayFormat);
 
         List<GridRow> rows = new ArrayList<>();
         for (LocalTime time : sortedTimes) {
@@ -62,7 +64,8 @@ final class AppointmentWeekGrid extends JPanel {
                 LocalDateTime slot = LocalDateTime.of(date, time);
                 List<Appointment> inSlot = appointments.stream().filter(a -> a.getStart().equals(slot)).toList();
                 if (!inSlot.isEmpty()) {
-                    cells[day + 1] = inSlot.stream().map(a -> a.getId() + "  " + a.getStatus()).reduce((a, b) -> a + ", " + b).orElse("");
+                    cells[day + 1] = inSlot.stream().map(a -> a.getId() + "  " + a.getStatus())
+                            .reduce((a, b) -> a + ", " + b).orElse("");
                 } else if (freeSlots.contains(slot)) {
                     cells[day + 1] = "FREE";
                 } else {
@@ -74,9 +77,11 @@ final class AppointmentWeekGrid extends JPanel {
         ListTableModel<GridRow> model = new ListTableModel<>(columns, GridRow::cells);
         model.setRows(rows);
         table.setModel(model);
-        hint.setText(doctorId == null ? "Choose a doctor to see free slots; booked visits are shown in the appointment list."
-                : "Time slots for " + dayCount + " day(s): FREE means the doctor is available.");
+        hint.setText(
+                doctorId == null ? "Choose a doctor to see free slots; booked visits are shown in the appointment list."
+                        : "Time slots for " + dayCount + " day(s): FREE means the doctor is available.");
     }
 
-    private record GridRow(Object[] cells) { }
+    private record GridRow(Object[] cells) {
+    }
 }

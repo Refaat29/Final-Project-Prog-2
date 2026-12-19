@@ -30,9 +30,9 @@ public final class QueuePanel extends JPanel {
     private final JCheckBox priority = new JCheckBox("Priority patient");
     private final JLabel waiting = new JLabel("Waiting: 0");
     private final ListTableModel<Appointment> tableModel = new ListTableModel<>(
-            new String[]{"ID", "Patient", "Doctor", "Start", "Status", "Token", "Priority"},
-            a -> new Object[]{a.getId(), a.getPatientId(), a.getDoctorId(), a.getStart(),
-                    a.getStatus(), a.getToken(), a.isPriority() ? "Yes" : "No"});
+            new String[] { "ID", "Patient", "Doctor", "Start", "Status", "Token", "Priority" },
+            a -> new Object[] { a.getId(), a.getPatientId(), a.getDoctorId(), a.getStart(),
+                    a.getStatus(), a.getToken(), a.isPriority() ? "Yes" : "No" });
     private final JTable table = new JTable(tableModel);
 
     public QueuePanel(ClinicService clinic, EventBus events) {
@@ -46,20 +46,26 @@ public final class QueuePanel extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
         add(buildActions(), BorderLayout.SOUTH);
         doctors.addItem(new DoctorChoice(null, "All doctors"));
-        for (Doctor doctor : clinic.activeDoctors()) doctors.addItem(new DoctorChoice(doctor.getId(), doctor.getName()));
+        for (Doctor doctor : clinic.activeDoctors())
+            doctors.addItem(new DoctorChoice(doctor.getId(), doctor.getName()));
         doctors.addActionListener(e -> refresh());
         events.subscribe(event -> SwingUtilities.invokeLater(this::refresh));
         refresh();
     }
 
     private JPanel buildTop() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4)); panel.setOpaque(false);
-        panel.add(new JLabel("Doctor")); panel.add(doctors); panel.add(waiting); panel.add(priority);
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+        panel.setOpaque(false);
+        panel.add(new JLabel("Doctor"));
+        panel.add(doctors);
+        panel.add(waiting);
+        panel.add(priority);
         return panel;
     }
 
     private JPanel buildActions() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT)); panel.setOpaque(false);
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        panel.setOpaque(false);
         JButton checkIn = Theme.primaryButton("Check in selected");
         JButton callNext = Theme.primaryButton("Call next");
         JButton noShow = Theme.primaryButton("Mark no-show");
@@ -68,13 +74,17 @@ public final class QueuePanel extends JPanel {
         callNext.addActionListener(e -> callNext());
         noShow.addActionListener(e -> markNoShow());
         refresh.addActionListener(e -> refresh());
-        panel.add(checkIn); panel.add(callNext); panel.add(noShow); panel.add(refresh);
+        panel.add(checkIn);
+        panel.add(callNext);
+        panel.add(noShow);
+        panel.add(refresh);
         return panel;
     }
 
     private void checkIn() {
         Appointment appointment = selectedAppointment();
-        if (appointment == null) return;
+        if (appointment == null)
+            return;
         Result<Integer> result = clinic.checkIn(appointment.getId(), priority.isSelected());
         Theme.showResult(this, result, result.isOk() ? "Checked in. Token " + result.value() + "." : "");
         refresh();
@@ -88,15 +98,20 @@ public final class QueuePanel extends JPanel {
 
     private void markNoShow() {
         Appointment appointment = selectedAppointment();
-        if (appointment == null) return;
-        if (!Theme.confirm(this, "Mark appointment " + appointment.getId() + " as no-show?")) return;
+        if (appointment == null)
+            return;
+        if (!Theme.confirm(this, "Mark appointment " + appointment.getId() + " as no-show?"))
+            return;
         Theme.showResult(this, clinic.markNoShow(appointment.getId()), "Appointment marked no-show.");
         refresh();
     }
 
     private Appointment selectedAppointment() {
         int row = table.getSelectedRow();
-        if (row < 0) { Theme.showResult(this, Result.fail("Select an appointment first."), ""); return null; }
+        if (row < 0) {
+            Theme.showResult(this, Result.fail("Select an appointment first."), "");
+            return null;
+        }
         return tableModel.rowAt(table.convertRowIndexToModel(row));
     }
 
@@ -116,6 +131,9 @@ public final class QueuePanel extends JPanel {
     }
 
     private record DoctorChoice(String id, String name) {
-        @Override public String toString() { return name; }
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 }
