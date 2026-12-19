@@ -56,7 +56,7 @@ public final class AppointmentsPanel extends JPanel {
     private final JComboBox<String> departments = new JComboBox<>();
     private final JComboBox<String> bookingDepartment = new JComboBox<>();
     private final JSpinner selectedDay = new JSpinner(new SpinnerDateModel());
-    private final JSpinner bookingDay = new JSpinner(new SpinnerDateModel());
+
     private final JTextField time = new JTextField("09:00", 6);
     private final JTextField search = new JTextField(20);
     private final JCheckBox weekly = new JCheckBox("Show 7 days");
@@ -68,6 +68,8 @@ public final class AppointmentsPanel extends JPanel {
     private final JTable table = new JTable(tableModel);
     private final AppointmentWeekGrid weekGrid;
     private final TableRowSorter<ListTableModel<Appointment>> sorter;
+    private boolean changingScheduleFilters;
+    private boolean changingBookingSelection;
 
     public AppointmentsPanel(ClinicService clinic, String doctorId) {
         this.clinic = clinic;
@@ -93,17 +95,11 @@ public final class AppointmentsPanel extends JPanel {
         add(schedules, BorderLayout.CENTER);
         add(buildActions(), BorderLayout.SOUTH);
         loadPickers();
-        doctorFilter.addActionListener(e -> refresh());
-        departments.addActionListener(e -> refresh());
-        doctors.addActionListener(e -> {
-            DoctorChoice choice = (DoctorChoice) doctors.getSelectedItem();
-            if (choice != null && !choice.id().isBlank() && bookingDepartment.getSelectedIndex() > 0)
-                bookingDepartment.setSelectedIndex(0);
-        });
-        bookingDepartment.addActionListener(e -> {
-            if (bookingDepartment.getSelectedIndex() > 0 && fixedDoctorId == null && doctors.getSelectedIndex() > 0)
-                doctors.setSelectedIndex(0);
-        });
+        doctorFilter.addActionListener(e -> handleDoctorFilterChange());
+        departments.addActionListener(e -> handleDepartmentFilterChange());
+        doctors.addActionListener(e -> handleBookingDoctorChange());
+        bookingDepartment.addActionListener(e -> handleBookingDepartmentChange());
+        selectedDay.addChangeListener(e -> refresh());
         search.getDocument().addDocumentListener(new DocumentListener() {
             private void applyFilter() {
                 String text = search.getText().trim();
@@ -171,10 +167,10 @@ public final class AppointmentsPanel extends JPanel {
         styleControl(weekly);
         selectedDay.setValue(java.util.Date.from(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()));
         selectedDay.setEditor(new JSpinner.DateEditor(selectedDay, "yyyy-MM-dd"));
-        selectedDay.addChangeListener(e -> refresh());
+
         JPanel filters = new JPanel(new GridLayout(1, 5, 12, 8));
         filters.setOpaque(false);
-        filters.add(control("View date", selectedDay));
+        filters.add(control("Schedule / booking date", selectedDay));
         filters.add(control("Filter by doctor", doctorFilter));
         filters.add(control("Filter by department", departments));
         JPanel rangeBox = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
@@ -202,24 +198,20 @@ public final class AppointmentsPanel extends JPanel {
         JLabel title = new JLabel("New appointment");
         title.setFont(new Font("Segoe UI", Font.BOLD, 15));
         title.setForeground(TEXT);
-        JLabel note = new JLabel("Select a patient and a doctor or department.");
+        JLabel note = new JLabel("Choose a patient and either a doctor or a department. Date is selected above.");
         note.setFont(new Font("Segoe UI", Font.PLAIN, 11));
         note.setForeground(MUTED);
         labels.add(title);
         labels.add(note);
-        JPanel form = new JPanel(new GridLayout(1, 6, 10, 0));
+        JPanel form = new JPanel(new GridLayout(1, 5, 10, 0));
         form.setOpaque(false);
         styleControl(patients);
         styleControl(doctors);
         styleControl(bookingDepartment);
-        styleControl(bookingDay);
         styleControl(time);
-        bookingDay.setValue(java.util.Date.from(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()));
-        bookingDay.setEditor(new JSpinner.DateEditor(bookingDay, "yyyy-MM-dd"));
         form.add(control("Patient", patients));
-        form.add(control("Doctor (optional)", doctors));
+        form.add(control("Choose a doctor", doctors));
         form.add(control("Or choose department", bookingDepartment));
-        form.add(control("Appointment date", bookingDay));
         form.add(control("Time (24-hour, HH:mm)", time));
         JButton book = actionButton("Book appointment", true);
         book.addActionListener(e -> Theme.safely(this, this::book));
@@ -228,7 +220,6 @@ public final class AppointmentsPanel extends JPanel {
         panel.add(form, BorderLayout.CENTER);
         return panel;
     }
-
     private JPanel control(String label, java.awt.Component input) {
         JPanel box = new JPanel(new BorderLayout(0, 4));
         box.setOpaque(false);
@@ -334,27 +325,95 @@ public final class AppointmentsPanel extends JPanel {
                 .map(Doctor::getName).findFirst().orElse(id);
     }
 
+    private void handleDoctorFilterChange() {
+        if (changingScheduleFilters) return;
+        DoctorChoice choice = (DoctorChoice) doctorFilter.getSelectedItem();
+        if (choice != null && !choice.id().isBlank() && departments.getSelectedIndex() > 0) {
+            changingScheduleFilters = true;
+            departments.setSelectedIndex(0);
+            changingScheduleFilters = false;
+        }
+        refresh();
+    }
+
+    private void handleDepartmentFilterChange() {
+        if (changingScheduleFilters) return;
+        String department = (String) departments.getSelectedItem();
+        if (department != null && !department.equals("All departments") && doctorFilter.getSelectedIndex() > 0) {
+            changingScheduleFilters = true;
+            doctorFilter.setSelectedIndex(0);
+            changingScheduleFilters = false;
+        }
+        refresh();
+    }
+
+    private void handleBookingDoctorChange() {
+        if (changingBookingSelection) return;
+        DoctorChoice choice = (DoctorChoice) doctors.getSelectedItem();
+        if (choice != null && !choice.id().isBlank() && bookingDepartment.getSelectedIndex() > 0) {
+            changingBookingSelection = true;
+            bookingDepartment.setSelectedIndex(0);
+            changingBookingSelection = false;
+        }
+        refresh();
+    }
+
+    private void handleBookingDepartmentChange() {
+        if (changingBookingSelection) return;
+        if (bookingDepartment.getSelectedIndex() > 0 && fixedDoctorId == null && doctors.getSelectedIndex() > 0) {
+            changingBookingSelection = true;
+            doctors.setSelectedIndex(0);
+            changingBookingSelection = false;
+        }
+        refresh();
+    }
+
+    private List<Doctor> bookingDoctors() {
+        List<Doctor> activeDoctors = clinic.activeDoctors();
+        if (fixedDoctorId != null)
+            return activeDoctors.stream().filter(d -> d.getId().equals(fixedDoctorId)).toList();
+
+        DoctorChoice choice = (DoctorChoice) doctors.getSelectedItem();
+        if (choice != null && !choice.id().isBlank())
+            return activeDoctors.stream().filter(d -> d.getId().equals(choice.id())).toList();
+
+        String department = (String) bookingDepartment.getSelectedItem();
+        if (department != null && !department.equals("Select a department"))
+            return activeDoctors.stream().filter(d -> d.getDepartment().equalsIgnoreCase(department)).toList();
+
+        return activeDoctors;
+    }
     private void book() {
         LocalDateTime dateTime = readStart();
         DoctorChoice doctor = (DoctorChoice) doctors.getSelectedItem();
         PatientChoice patient = (PatientChoice) patients.getSelectedItem();
+        String department = (String) bookingDepartment.getSelectedItem();
+        boolean doctorChosen = doctor != null && !doctor.id().isBlank();
+        boolean departmentChosen = department != null && !department.equals("Select a department");
+
+        if (!dateTime.isAfter(LocalDateTime.now())) {
+            Theme.showResult(this, hospital.model.Result.fail(
+                    "Choose a future date and time. The date selected above is used for this appointment."), "");
+            return;
+        }
         if (patient == null || patient.id().isBlank()) {
             Theme.showResult(this, hospital.model.Result.fail("Add or select an active patient first."), "");
             return;
         }
-        hospital.model.Result<Appointment> result;
-        String department = (String) bookingDepartment.getSelectedItem();
-        if (doctor != null && !doctor.id().isBlank())
-            result = clinic.book(patient.id(), doctor.id(), dateTime);
-        else if (department != null && !department.equals("Select a department"))
-            result = clinic.bookInDepartment(patient.id(), department, dateTime);
-        else {
+        if (doctorChosen && departmentChosen) {
+            Theme.showResult(this, hospital.model.Result.fail("Choose either a doctor or a department."), "");
+            return;
+        }
+        if (!doctorChosen && !departmentChosen) {
             Theme.showResult(this, hospital.model.Result.fail("Choose a doctor or a department."), "");
             return;
         }
+
+        hospital.model.Result<Appointment> result = doctorChosen
+                ? clinic.book(patient.id(), doctor.id(), dateTime)
+                : clinic.bookInDepartment(patient.id(), department, dateTime);
         Theme.showResult(this, result, "Appointment booked.");
         if (result.isOk()) {
-            selectedDay.setValue(bookingDay.getValue());
             weekly.setSelected(false);
             doctorFilter.setSelectedIndex(0);
             departments.setSelectedIndex(0);
@@ -362,7 +421,6 @@ public final class AppointmentsPanel extends JPanel {
             refresh();
         }
     }
-
     private void reschedule() {
         Appointment selected = selectedAppointment();
         if (selected == null)
@@ -396,11 +454,18 @@ public final class AppointmentsPanel extends JPanel {
     }
 
     private LocalDateTime readStart() {
-        java.util.Date value = (java.util.Date) bookingDay.getValue();
-        LocalDate date = value.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        return LocalDateTime.of(date, LocalTime.parse(time.getText().trim()));
+        try {
+            selectedDay.commitEdit();
+        } catch (java.text.ParseException exception) {
+            throw new IllegalArgumentException("Enter the appointment date using yyyy-MM-dd.", exception);
+        }
+        LocalDate day = selectedDate();
+        try {
+            return LocalDateTime.of(day, LocalTime.parse(time.getText().trim()));
+        } catch (java.time.format.DateTimeParseException exception) {
+            throw new IllegalArgumentException("Enter the appointment time using 24-hour HH:mm format.", exception);
+        }
     }
-
     private Appointment selectedAppointment() {
         int viewRow = table.getSelectedRow();
         if (viewRow < 0) {
@@ -426,7 +491,7 @@ public final class AppointmentsPanel extends JPanel {
         }
         tableModel.setRows(rows);
         updateResultCount();
-        weekGrid.refresh(day, dayCount, doctorId);
+        weekGrid.refresh(day, dayCount, bookingDoctors());
     }
 
     private void updateResultCount() {

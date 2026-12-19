@@ -305,17 +305,33 @@ public final class QueuePanel extends JPanel {
 
     private void refresh() {
         String doctorId = selectedDoctorId();
-        tableModel.setRows(clinic.schedule(doctorId, LocalDate.now(), LocalDate.now()));
-        java.util.List<Appointment> queue = clinic.queue(doctorId);
-        double average = queue.stream().filter(a -> a.getCheckInTime() != null)
+        java.util.List<Appointment> schedule = clinic.schedule(doctorId, LocalDate.now(), LocalDate.now());
+        java.util.List<Appointment> waitingQueue = clinic.queue(doctorId);
+        java.util.List<Appointment> rows = new java.util.ArrayList<>();
+
+        // Put checked-in patients first, using the selected queue strategy.
+        for (Appointment waitingAppointment : waitingQueue) {
+            boolean scheduledToday = schedule.stream()
+                    .anyMatch(appointment -> appointment.getId().equals(waitingAppointment.getId()));
+            if (scheduledToday) rows.add(waitingAppointment);
+        }
+
+        // Keep other appointments visible after the waiting queue, in schedule order.
+        for (Appointment appointment : schedule) {
+            boolean alreadyAdded = rows.stream()
+                    .anyMatch(waitingAppointment -> waitingAppointment.getId().equals(appointment.getId()));
+            if (!alreadyAdded) rows.add(appointment);
+        }
+
+        tableModel.setRows(rows);
+        double average = waitingQueue.stream().filter(a -> a.getCheckInTime() != null)
                 .mapToLong(a -> Duration.between(a.getCheckInTime(), LocalDateTime.now()).toMinutes())
                 .average().orElse(0);
-        long priorityCount = queue.stream().filter(Appointment::isPriority).count();
-        waiting.setText(String.valueOf(queue.size()));
+        long priorityCount = waitingQueue.stream().filter(Appointment::isPriority).count();
+        waiting.setText(String.valueOf(waitingQueue.size()));
         priorityWaiting.setText(String.valueOf(priorityCount));
         averageWait.setText(Math.round(average) + " min");
     }
-
     private record DoctorChoice(String id, String name) {
         @Override
         public String toString() {

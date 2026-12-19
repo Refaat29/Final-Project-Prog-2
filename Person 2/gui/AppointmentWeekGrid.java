@@ -2,6 +2,7 @@ package hospital.service.gui;
 
 import hospital.service.ClinicService;
 import hospital.model.Appointment;
+import hospital.model.Doctor;
 import hospital.ui.ListTableModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -59,14 +60,16 @@ final class AppointmentWeekGrid extends JPanel {
         add(scroll, BorderLayout.CENTER);
     }
 
-    void refresh(LocalDate firstDay, int dayCount, String doctorId) {
-        List<Appointment> appointments = doctorId == null ? List.of()
-                : clinic.schedule(doctorId, firstDay, firstDay.plusDays(dayCount - 1L));
+    void refresh(LocalDate firstDay, int dayCount, List<Doctor> doctors) {
+        List<Appointment> appointments = new ArrayList<>();
+        for (Doctor doctor : doctors)
+            appointments.addAll(clinic.schedule(doctor.getId(), firstDay, firstDay.plusDays(dayCount - 1L)));
+
         Set<LocalTime> times = new LinkedHashSet<>();
         Set<LocalDateTime> freeSlots = new LinkedHashSet<>();
-        if (doctorId != null) {
+        for (Doctor doctor : doctors) {
             for (int day = 0; day < dayCount; day++) {
-                for (LocalDateTime slot : clinic.freeSlots(doctorId, firstDay.plusDays(day))) {
+                for (LocalDateTime slot : clinic.freeSlots(doctor.getId(), firstDay.plusDays(day))) {
                     times.add(slot.toLocalTime());
                     freeSlots.add(slot);
                 }
@@ -105,11 +108,12 @@ final class AppointmentWeekGrid extends JPanel {
         ListTableModel<GridRow> model = new ListTableModel<>(columns, GridRow::cells);
         model.setRows(rows);
         table.setModel(model);
-        hint.setText(
-                doctorId == null ? "Choose a doctor to see free slots; booked visits are shown in the appointment list."
-                        : "Time slots for " + dayCount + " day(s): FREE means the doctor is available.");
+        hint.setText(doctors.isEmpty()
+                ? "No active doctors match this selection."
+                : doctors.size() == 1
+                        ? "FREE means " + doctors.get(0).getName() + " is available."
+                        : "FREE means at least one matching doctor is available.");
     }
-
     private record GridRow(Object[] cells) {
     }
 
