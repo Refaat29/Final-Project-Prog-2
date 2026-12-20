@@ -16,7 +16,10 @@ public class FileDataStore implements DataStore {
     @Override
     public HospitalData load() throws StorageException {
         if (!Files.exists(file)) return new HospitalData();
-        try (ObjectInputStream in = new ObjectInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
+        // The raw stream is its own resource, so it is closed even when a damaged file makes
+        // ObjectInputStream fail (Windows cannot replace a file that is still open).
+        try (InputStream raw = Files.newInputStream(file);
+             ObjectInputStream in = new ObjectInputStream(new BufferedInputStream(raw))) {
             return (HospitalData) in.readObject();
         } catch (IOException | ClassNotFoundException | ClassCastException e) {
             throw new StorageException("Could not read " + file + ": " + e.getMessage(), e);
