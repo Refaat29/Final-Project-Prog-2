@@ -23,6 +23,7 @@ public class MainFrame extends JFrame {
     private final JPanel content = new JPanel(cards);
     private final JLabel title = new JLabel();
     private final JLabel status = new JLabel("Ready");
+    private final Map<String, JComponent> built = new java.util.HashMap<>();
     private final HospitalListener statusUpdater = e -> SwingUtilities.invokeLater(() -> showStatus(e));
 
     public MainFrame(User user, Services services, EventBus events) {
@@ -33,7 +34,9 @@ public class MainFrame extends JFrame {
         sidebar.setBorder(new EmptyBorder(16, 12, 16, 12));
 
         for (String name : SCREENS.get(user.getRole())) {
-            content.add(createScreen(name, services, events), name);
+            JComponent screen = createScreen(name, services, events);
+            built.put(name, screen);
+            content.add(screen, name);
             JButton b = Theme.primaryButton(name);
             b.setBackground(Theme.SIDEBAR);
             b.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -92,6 +95,19 @@ public class MainFrame extends JFrame {
     private void showScreen(String name) {
         title.setText(name);
         cards.show(content, name);
+        refreshIfPossible(built.get(name));
+    }
+
+    /** Screens from other modules have a public refresh(); call it so data is fresh every time it is opened. */
+    private static void refreshIfPossible(JComponent screen) {
+        if (screen == null) return;
+        try {
+            screen.getClass().getMethod("refresh").invoke(screen);
+        } catch (NoSuchMethodException ignored) {
+            // this screen keeps itself up to date
+        } catch (ReflectiveOperationException e) {
+            System.err.println("Could not refresh " + screen.getClass().getSimpleName() + ": " + e.getCause());
+        }
     }
 
     private void showStatus(HospitalEvent e) {

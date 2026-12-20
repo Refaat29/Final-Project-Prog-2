@@ -12,6 +12,7 @@ public class EventBus {
     private final Deque<HospitalEvent> recent = new ArrayDeque<>();
 
     public void subscribe(HospitalListener l) { listeners.add(l); }
+    public void unsubscribe(HospitalListener l) { listeners.remove(l); }
 
     public void publish(String type, String message) {
         HospitalEvent e = new HospitalEvent(type, message, LocalDateTime.now());

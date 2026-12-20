@@ -22,11 +22,22 @@ public final class Theme {
     public static final Color BACKGROUND = new Color(0xF5F7FA);
     public static final Color CARD = Color.WHITE;
     public static final Color MUTED = new Color(0x6B7280);
+    public static final Color SIDEBAR = new Color(0x0F2942);
+    public static final Color TEXT = new Color(0x17324D);
     public static final Font TITLE = new Font("SansSerif", Font.BOLD, 18);
     public static final Font BODY = new Font("SansSerif", Font.PLAIN, 13);
     public static final int GAP = 12;
 
     private Theme() {}
+
+    /** Called once by Main before any window opens. */
+    public static void install() {
+        try {
+            javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getCrossPlatformLookAndFeelClassName());
+        } catch (Exception e) {
+            // keep the default look if this one is not available
+        }
+    }
 
     public static JButton primaryButton(String text) {
         JButton b = new JButton(text);
