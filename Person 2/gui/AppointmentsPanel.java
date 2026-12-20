@@ -96,6 +96,11 @@ public final class AppointmentsPanel extends JPanel {
         doctors.addActionListener(e -> handleBookingDoctorChange());
         bookingDepartment.addActionListener(e -> handleBookingDepartmentChange());
         selectedDay.addChangeListener(e -> refresh());
+        // Patients and doctors can be added on other screens while this one stays open,
+        // so reload the drop-down lists every time this screen is shown.
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentShown(java.awt.event.ComponentEvent e) { reloadPickersKeepingSelection(); }
+        });
         search.getDocument().addDocumentListener(new DocumentListener() {
             private void applyFilter() {
                 String text = search.getText().trim();
@@ -283,6 +288,27 @@ public final class AppointmentsPanel extends JPanel {
         target.getTableHeader().setBackground(new Color(248, 248, 242));
         target.getTableHeader().setForeground(MUTED);
         target.getTableHeader().setPreferredSize(new Dimension(1, 38));
+    }
+
+    /** Reloads the patient, doctor and department lists without losing what the user had picked. */
+    private void reloadPickersKeepingSelection() {
+        Object patient = patients.getSelectedItem(), doctor = doctors.getSelectedItem();
+        Object department = departments.getSelectedItem(), bookingDept = bookingDepartment.getSelectedItem();
+        Object filter = doctorFilter.getSelectedItem();
+        changingScheduleFilters = true;
+        changingBookingSelection = true;
+        try {
+            loadPickers();
+            patients.setSelectedItem(patient);
+            doctors.setSelectedItem(doctor);
+            departments.setSelectedItem(department);
+            bookingDepartment.setSelectedItem(bookingDept);
+            doctorFilter.setSelectedItem(filter);
+        } finally {
+            changingScheduleFilters = false;
+            changingBookingSelection = false;
+        }
+        refresh();
     }
 
     private void loadPickers() {

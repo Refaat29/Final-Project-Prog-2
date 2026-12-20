@@ -90,10 +90,17 @@ public final class QueuePanel extends JPanel {
         scroll.getViewport().setBackground(WHITE);
         add(scroll, BorderLayout.CENTER);
         add(buildActions(), BorderLayout.SOUTH);
-        doctors.addItem(new DoctorChoice(null, "All doctors"));
-        for (Doctor doctor : clinic.activeDoctors())
-            doctors.addItem(new DoctorChoice(doctor.getId(), doctor.getName()));
-        doctors.addActionListener(e -> refresh());
+        loadDoctors();
+        doctors.addActionListener(e -> { if (!reloadingDoctors) refresh(); });
+        // Doctors can be added on other screens, so reload the list every time this screen is shown.
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentShown(java.awt.event.ComponentEvent e) {
+                Object selected = doctors.getSelectedItem();
+                reloadingDoctors = true;
+                try { loadDoctors(); doctors.setSelectedItem(selected); } finally { reloadingDoctors = false; }
+                refresh();
+            }
+        });
         queueOrder.addActionListener(e -> Theme.safely(this, this::changeQueueOrder));
         events.subscribe(event -> SwingUtilities.invokeLater(this::refresh));
         refresh();
@@ -300,6 +307,15 @@ public final class QueuePanel extends JPanel {
     private String doctorName(String id) {
         return clinic.activeDoctors().stream().filter(d -> d.getId().equals(id))
                 .map(Doctor::getName).findFirst().orElse(id);
+    }
+
+    private boolean reloadingDoctors;
+
+    private void loadDoctors() {
+        doctors.removeAllItems();
+        doctors.addItem(new DoctorChoice(null, "All doctors"));
+        for (Doctor doctor : clinic.activeDoctors())
+            doctors.addItem(new DoctorChoice(doctor.getId(), doctor.getName()));
     }
 
     private void refresh() {
